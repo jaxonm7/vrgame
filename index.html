@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Blood Smash</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0;background:#140c1c;color:#fff;font-family:sans-serif}#t{position:fixed;top:12px;left:12px}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","a/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head><body><div id="t"><h1>Blood Smash</h1><p>16+</p>Open in the Quest browser and press Enter VR.</div>
+<script type="module">
+import * as T from 'three';
+import {VRButton} from 'a/webxr/VRButton.js';
+const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z), rnd=(a)=>(Math.random()-.5)*a;
+const scene=new T.Scene();scene.background=new T.Color('#241436');scene.fog=new T.Fog('#241436',15,45);
+const cam=new T.PerspectiveCamera(75,innerWidth/innerHeight,.05,100),rig=new T.Group();rig.add(cam);scene.add(rig);cam.position.y=1.5;
+const R=new T.WebGLRenderer({antialias:true});R.setSize(innerWidth,innerHeight);R.xr.enabled=true;document.body.append(R.domElement,VRButton.createButton(R));
+scene.add(new T.HemisphereLight('#fff0dd','#332244',2));
+// procedural bumpy normal map
+const N=128,nc=document.createElement('canvas');nc.width=nc.height=N;const ng=nc.getContext('2d'),img=ng.createImageData(N,N);
+const hgt=(x,y)=>{const k=2*Math.PI/N;return Math.sin(x*k*3+Math.sin(y*k*2)*2)+Math.sin(y*k*7+x*k*5)*.5+Math.sin((x*13-y*11)*k)*.3};
+for(let y=0;y<N;y++)for(let x=0;x<N;x++){const n=V(hgt(x-1,y)-hgt(x+1,y),hgt(x,y-1)-hgt(x,y+1),1).normalize();img.data.set([n.x*127+128,n.y*127+128,n.z*127+128,255],(y*N+x)*4)}
+ng.putImageData(img,0,0);const nmap=new T.CanvasTexture(nc);nmap.wrapS=nmap.wrapT=T.RepeatWrapping;
+const mat=(c,o={})=>new T.MeshStandardMaterial({color:c,roughness:.75,metalness:.15,normalMap:nmap,...o}),cache={},shared=c=>cache[c]||=mat(c);
+function mesh(g,c,x,y,z,p=scene){const m=new T.Mesh(g,shared(c));m.castShadow=m.receiveShadow=true;m.position.set(x,y,z);p.add(m);return m}
+const solids=[];
+function block(x,y,z,w,h,d,c){const g=new T.BoxGeometry(w,h,d),uv=g.attributes.uv,f=[[d,h],[d,h],[w,d],[w,d],[w,h],[w,h]];
+ for(let i=0;i<24;i++){const[a,b]=f[i/4|0];uv.setXY(i,uv.getX(i)*a/3,uv.getY(i)*b/3)}
+ const m=mesh(g,c,x,y,z);const s={m,box:new T.Box3().setFromObject(m),on:true};solids.push(s);return s}
+function label(txt,x,y,z,w=2,ry=0){const c=document.createElement('canvas');c.width=512;c.height=128;const g=c.getContext('2d'),tex=new T.CanvasTexture(c);
+ const m=new T.Mesh(new T.PlaneGeometry(w,w/4),new T.MeshBasicMaterial({map:tex}));m.position.set(x,y,z);m.rotation.y=ry;scene.add(m);
+ m.set=s=>{g.fillStyle='#ffe66b';g.fillRect(0,0,512,128);g.fillStyle='#1b1024';g.font='bold 52px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(s,256,64,500);tex.needsUpdate=true};m.set(txt);return m}
+const buttons=[];
+function button(x,y,z,c,fn,s=.28){const m=mesh(new T.BoxGeometry(s,s,s),c,x,y,z);buttons.push({m,fn,t:0});return m}
+
+// world
+block(0,-.5,-13,34,1,58,'#4c7a45');
+let coins=5000,xp=0,bag=0,bagValue=0,bagMax=10,pick=1;
+const level=()=>1+Math.floor(xp/100);
+// the big box: an abandoned base with walls, roof and lamps
+for(const w of[block(-17.5,5,-13,1,10,58,'#4d5560'),block(17.5,5,-13,1,10,58,'#4d5560'),block(0,5,16.5,36,10,1,'#4d5560'),block(0,5,-42.5,36,10,1,'#4d5560'),block(0,10.5,-13,36,1,60,'#2b3038')])w.m.castShadow=false;
+const glow=mat('#fff',{emissive:'#ffd9a0',emissiveIntensity:2});
+for(const z of[8,-4,-16,-32]){for(const x of[-10,0,10]){const l=new T.Mesh(new T.BoxGeometry(3,.15,.6),glow);l.position.set(x,9.9,z);scene.add(l)}const pl=new T.PointLight(z<-10?'#b58cff':'#ffb36b',40,22);pl.position.set(0,4.5,z);scene.add(pl)}
+const sun=new T.DirectionalLight('#ffe8d0',1.8);sun.position.set(10,28,1);sun.target.position.set(0,0,-13);scene.add(sun,sun.target);
+sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-32,right:32,top:32,bottom:-32,near:1,far:70});sun.shadow.bias=-.001;R.shadowMap.enabled=true;
+const rubble=new T.InstancedMesh(new T.DodecahedronGeometry(.14),mat('#6b6570'),400),o3=new T.Object3D();
+for(let i=0;i<400;i++){o3.position.set(rnd(33),.05,-13+rnd(56));o3.rotation.set(rnd(6),rnd(6),0);o3.scale.setScalar(.4+Math.random());o3.updateMatrix();rubble.setMatrixAt(i,o3.matrix)}
+rubble.receiveShadow=true;scene.add(rubble);
+// smashable windows
+const panes=[];for(let i=0;i<5;i++){const m=new T.Mesh(new T.BoxGeometry(1.6,1.8,.06),mat('#9fe8ff',{transparent:true,opacity:.45,roughness:.1,normalMap:null}));m.position.set(-12,1.2,-6+i*3);m.rotation.y=Math.PI/2;scene.add(m);panes.push(m)}
+// cave
+for(const s of[-1,1]){block(s*6.5,2.5,-24,1,5,32,'#5a4a5e');block(s*4.25,2.5,-8,4.5,5,1,'#5a4a5e')}
+block(0,2.5,-40.5,14,5,1,'#4a3a50');
+const gate=block(0,2.5,-24,12,5,.6,'#8b93a1');gate.m.material=mat('#8b93a1',{metalness:.8,roughness:.35});label('Level 10 cave',0,3,-23.65,3);
+label('Mine. Punch the rocks.',0,4,-7.4,4);
+const dens=[];
+for(const z of[-16,-33])for(const s of[-1,1]){block(s*4.9,1.9,z,2.2,.3,3,'#6d5a70');block(s*4,.9,z-1.4,.3,1.8,.3,'#6d5a70');block(s*4,.9,z+1.4,.3,1.8,.3,'#6d5a70');dens.push(V(s*4.9,0,z))}
+const ores=[];
+function ore(x,z,deep){const k=deep?[['#7df3ff',300],['#4dff9a',200]][Math.random()*2|0]:[['#c9713a',10],['#ffd23f',40],['#b8b0a8',20]][Math.random()*3|0];
+ const m=mesh(new T.DodecahedronGeometry(.4),'#77687c',x,.35,z);for(let i=0;i<5;i++)mesh(new T.OctahedronGeometry(.14),k[0],rnd(.6),.25+rnd(.2),rnd(.6),m).material=cache['g'+k[0]]||=mat(k[0],{emissive:k[0],emissiveIntensity:.5,metalness:.6,roughness:.25});ores.push({m,value:k[1],hp:6,t:0})}
+for(let i=0;i<10;i++){ore((i%2?1:-1)*(2+Math.random()),-10-i*1.3,false);ore((i%2?1:-1)*(2+Math.random()),-26-i*1.3,true)}
+// hub: colour computer, sell cupboard, shop
+const skin=mat('#8a5a3b');
+block(-7,.6,2,1,1.2,3,'#333844');label('Colour computer',-6.45,1.9,2,2.4,Math.PI/2);
+['#8a5a3b','#e23b3b','#3b7be2','#3bd16f','#b04be2','#222222'].forEach((c,i)=>button(-6.4,1.1,.8+i*.48,c,()=>skin.color.set(c)));
+block(-4,1,6,1.4,2,.6,'#9aa2ad');const door=mesh(new T.BoxGeometry(1.1,1,.08),'#c3cad3',-4,2.4,5.65);
+const sack=mesh(new T.BoxGeometry(.5,.6,.25),'#b5552e',-4,1.2,5.55);sack.visible=false;let selling=0;
+const board=label('',-1.5,2,6,3.4,Math.PI),msg=label('Welcome to Blood Smash',0,3.2,-3,3);
+const hud=()=>board.set(`Coins ${coins}  Lv ${level()}  Bag ${bag}/${bagMax}`);hud();
+button(-2.9,1.1,5.7,'#2ecc40',()=>{if(!bag||selling)return msg.set('Bag is empty');selling=3;sack.visible=true});
+label('Recycler',-4,3.3,5.6,1.4,Math.PI);
+button(-1,1,5.7,'#ff9f1c',()=>buy(100,()=>pick++,'Pickaxe upgraded'));label('Pickaxe 100',-1,1.45,5.7,.9,Math.PI);
+button(.4,1,5.7,'#1c9fff',()=>buy(200,()=>bagMax+=10,'Bigger backpack'));label('Backpack 200',.4,1.45,5.7,.9,Math.PI);
+function buy(cost,fn,text){if(coins<cost)return msg.set('Not enough coins');coins-=cost;fn();msg.set(text);hud()}
+// keypad wall and secret room
+for(const s of[-1,1])block(10,3,s*6,.6,6,4,'#6f7682');
+const secret=block(10,3,0,.4,6,8,'#aab3bf');let code='',open=false;
+label('1234',9.6,2.1,5,.6,-Math.PI/2);
+for(let i=0;i<6;i++)button(9.6,1.5-(i/3|0)*.35,4.65+(i%3)*.35,'#e8e8e8',()=>{code=(code+(i+1)).slice(-4);msg.set('Code '+code);if(code==='1234'){open=true;secret.on=false;msg.set('Secret wall opening')}},.22);
+for(let i=0;i<6;i++)label(String(i+1),9.47,1.5-(i/3|0)*.35,4.65+(i%3)*.35,.2,-Math.PI/2);
+// backrooms under the map
+block(0,-21,0,30,1,30,'#b5a04a');
+for(const s of[-1,1]){block(s*15,-18.5,0,1,4,30,'#d8c55f');block(0,-18.5,s*15,30,4,1,'#d8c55f')}
+for(let x=-10;x<=10;x+=5)for(let z=-10;z<=10;z+=5)if(x||z)block(x,-18.5,z,(x+z)%2?3:.4,4,(x+z)%2?.4:3,'#d8c55f');
+const go=(x,y,z)=>{rig.position.set(x,y,z);vel.set(0,0,0)};
+button(14,1,0,'#ffe100',()=>go(0,-20,0),.5);label('Backrooms',14.3,1.8,0,1.6,-Math.PI/2);
+button(1.5,-19.4,0,'#2ecc40',()=>go(0,0,0),.4);label('Go home',1.5,-18.8,0,1,-Math.PI/2);
+
+// monster: punch it, or grip a part and pull until it stretches and pops off
+const mon=new T.Group();scene.add(mon);const parts=[];
+function part(g,x,y,z){const m=mesh(g,'#7b2740',x,y,z,mon);for(let i=0;i<5;i++)mesh(new T.SphereGeometry(.06),'#2a0612',rnd(.4),rnd(.4),g.parameters.radius||.22,m);const p={m,home:m.position.clone(),off:false,hp:5,v:V(),t:0};parts.push(p);return p}
+const head=part(new T.SphereGeometry(.45),0,2.3,0);for(const s of[-1,1]){mesh(new T.SphereGeometry(.1),'#fff',s*.17,.08,.4,head.m);mesh(new T.SphereGeometry(.045),'#e00',s*.17,.08,.49,head.m)}
+for(const s of[-1,1])part(new T.CapsuleGeometry(.2,1.1),s*.85,1.25,0);
+mesh(new T.SphereGeometry(.65),'#7b2740',0,1.35,0,mon);mon.position.set(0,0,-20);let down=0;
+const bits=[];
+function splat(p,n=14){for(let i=0;i<n;i++){const m=mesh(new T.SphereGeometry(.05),'#d0103a',p.x,p.y,p.z);bits.push({m,v:V(rnd(3),Math.random()*3,rnd(3)),life:1})}}
+function popOff(p){if(p.off)return;p.off=true;scene.attach(p.m);p.m.scale.set(1,1,1);p.v.set(rnd(3),3,rnd(3));splat(p.m.position,30);
+ if(parts.every(q=>q.off)){down=8;coins+=500;xp+=200;msg.set('Monster smashed! +500');hud();unlock()}}
+function reset(){for(const p of parts){mon.add(p.m);p.m.position.copy(p.home);p.m.rotation.set(0,0,0);p.off=false;p.hp=5}mon.rotation.x=0;mon.position.set(0,0,-20)}
+function unlock(){if(level()>=10&&gate.on){gate.on=false;gate.m.visible=false;msg.set('Level 10 cave open')}}
+
+// hands
+const hands=[0,1].map(i=>{const c=R.xr.getController(i);rig.add(c);
+ const m=new T.Mesh(new T.SphereGeometry(.13),skin);scene.add(m);for(let k=-1;k<2;k++)mesh(new T.CapsuleGeometry(.035,.1),'#3a2418',k*.07,0,-.13,m).rotation.x=Math.PI/2;
+ const arm=new T.Mesh(new T.CylinderGeometry(.06,.09,1),skin);scene.add(arm);
+ const h={c,m,arm,i,grip:false,hold:null,anchor:null,n:V(),prev:V(),pos:V(),speed:0,src:null};
+ c.addEventListener('connected',e=>h.src=e.data);c.addEventListener('squeezestart',()=>h.grip=true);c.addEventListener('squeezeend',()=>{h.grip=false;h.hold=null});return h});
+const vel=V(),headW=V(),tmp=V();let turned=false,safe=0;
+const handPos=h=>rig.localToWorld(h.c.position.clone().sub(cam.position).multiplyScalar(1.5).add(cam.position));
+function surface(p){for(const s of solids){if(!s.on||!s.box.clone().expandByScalar(.1).containsPoint(p))continue;const b=s.box;let best=9,n=V(),q=p.clone();
+ for(const a of['x','y','z'])for(const[side,d]of[['min',-1],['max',1]]){const k=Math.abs(p[a]-b[side][a]);if(k<best){best=k;n.set(0,0,0)[a]=d;q=p.clone();q[a]=b[side][a]+d*.05}}return{q,n}}}
+function collide(off){const c=headW.clone();c.y-=off;for(const s of solids){if(!s.on)continue;const q=s.box.clampPoint(c,V()),d=c.distanceTo(q);if(d<.25&&d>0){const push=c.clone().sub(q).setLength(.25-d);rig.position.add(push);headW.add(push);c.add(push);if(push.y>0&&vel.y<0){vel.y=0;vel.x*=.85;vel.z*=.85}}}}
+let last=0;
+R.setAnimationLoop(t=>{const dt=Math.min((t-last)/1000,.033)||.016;last=t;rig.updateMatrixWorld();
+ // gorilla arm movement
+ const move=V();let n=0;
+ for(const h of hands){const p=handPos(h);
+  if(h.anchor&&p.clone().sub(h.anchor).dot(h.n)>.04)h.anchor=null;
+  if(!h.anchor){const s=surface(p);if(s){h.anchor=s.q;h.n.copy(s.n)}}
+  if(h.anchor){move.add(h.anchor.clone().sub(p));n++;if(p.distanceTo(h.anchor)>1)h.anchor=null}}
+ if(n){move.divideScalar(n).clampLength(0,.25);rig.position.add(move);vel.copy(move).divideScalar(dt).clampLength(0,7)}
+ else{vel.y-=9.8*dt;rig.position.addScaledVector(vel,dt)}
+ rig.updateMatrixWorld();cam.getWorldPosition(headW);collide(0);collide(.45);
+ if(headW.y<-35)go(0,0,0);
+ // right stick snap turn
+ const x=hands.find(h=>h.src?.handedness==='right')?.src.gamepad?.axes[2]||0;
+ if(Math.abs(x)>.7&&!turned){turned=true;rig.updateMatrixWorld();const a=cam.getWorldPosition(V());rig.rotation.y-=Math.sign(x)*Math.PI/4;rig.updateMatrixWorld();rig.position.add(a.sub(cam.getWorldPosition(V())))}else if(Math.abs(x)<.3)turned=false;
+ rig.updateMatrixWorld();cam.getWorldPosition(headW);
+ for(const h of hands){const p=handPos(h);h.speed=p.distanceTo(h.prev)/dt;h.prev.copy(p);h.pos.copy(p);
+  h.m.position.copy(h.anchor||p);h.m.quaternion.copy(h.c.getWorldQuaternion(new T.Quaternion()));
+  const sh=cam.localToWorld(V(h.i?.22:-.22,-.3,.05)),d=h.m.position.clone().sub(sh);h.arm.position.copy(sh).addScaledVector(d,.5);h.arm.scale.y=d.length();h.arm.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());
+  const hit=h.speed>1.5;
+  for(const b of buttons){if(t>b.t&&p.distanceTo(b.m.position)<.25){b.t=t+700;b.fn()}}
+  if(hit)for(const o of ores){if(o.m.visible&&t>o.t&&p.distanceTo(o.m.position)<.55){o.t=t+350;o.hp-=pick;splatRock(o.m.position);
+    if(o.hp<=0){if(bag<bagMax){bag++;bagValue+=o.value;xp+=25;o.m.visible=false;setTimeout(()=>{o.m.visible=true;o.hp=6},15000);hud();unlock()}else{o.hp=1;msg.set('Bag full. Go sell.')}}}}
+  if(hit)for(const w of panes)if(w.visible&&p.distanceTo(w.position)<.9){w.visible=false;splatRock(w.position);splatRock(w.position);msg.set('Smash!');setTimeout(()=>w.visible=true,20000)}
+  for(const q of parts){if(q.off||down>0)continue;const w=q.m.getWorldPosition(V());
+   if(h.grip&&!h.hold&&w.distanceTo(p)<.6){h.hold=q;h.start=p.clone()}
+   else if(hit&&t>q.t&&w.distanceTo(p)<.45){q.t=t+400;splat(p);if(--q.hp<=0)popOff(q)}}
+  const q=h.hold;if(q&&!q.off){const pull=p.distanceTo(h.start);q.m.position.copy(mon.worldToLocal(p.clone()));q.m.scale.y=1+pull;if(pull>.9){popOff(q);h.hold=null}}}
+ // monster chases you in the cave unless you hide in a den
+ const hiding=dens.some(d=>Math.abs(headW.x-d.x)<1.1&&Math.abs(headW.z-d.z)<1.5);
+ const inCave=headW.z<-8&&headW.y>-5&&Math.abs(headW.x)<6;
+ if(down>0){down-=dt;mon.rotation.x=Math.max(mon.rotation.x-dt*3,-1.5);if(down<=0)reset()}
+ else{const held=hands.some(h=>h.hold);tmp.set(headW.x-mon.position.x,0,headW.z-mon.position.z);
+  if(inCave&&!hiding&&!held){mon.rotation.y=Math.atan2(tmp.x,tmp.z);mon.position.addScaledVector(tmp.normalize(),2.2*dt);mon.position.x=T.MathUtils.clamp(mon.position.x,-3.5,3.5);if(gate.on)mon.position.z=Math.max(mon.position.z,-23);
+   if(t>safe&&Math.hypot(headW.x-mon.position.x,headW.z-mon.position.z)<.8){safe=t+3000;go(0,0,0);msg.set('Caught! Back to start')}}
+  for(const q of parts)if(!q.off&&!hands.some(h=>h.hold===q)){q.m.position.lerp(q.home,.2);q.m.scale.y+=(1-q.m.scale.y)*.2}}
+ for(const q of parts)if(q.off){q.v.y-=9.8*dt;q.m.position.addScaledVector(q.v,dt);if(q.m.position.y<.25){q.m.position.y=.25;q.v.set(0,0,0)}else q.m.rotation.x+=dt*5}
+ for(let i=bits.length;i--;){const b=bits[i];b.v.y-=9.8*dt;b.m.position.addScaledVector(b.v,dt);if((b.life-=dt)<0){scene.remove(b.m);bits.splice(i,1)}}
+ // selling animation and sliding wall
+ if(selling>0){selling-=dt;door.position.y=Math.max(1.3,door.position.y-dt*1.5);sack.rotation.y+=dt*10;
+  if(selling<=0){coins+=bagValue;msg.set('Sold for '+bagValue);bag=bagValue=0;sack.visible=false;hud()}}
+ else door.position.y=Math.min(2.4,door.position.y+dt*2);
+ if(open)secret.m.position.y=Math.min(9,secret.m.position.y+dt*1.5);
+ R.render(scene,cam)});
+function splatRock(p){const m=mesh(new T.TetrahedronGeometry(.08),'#aaa',p.x,p.y+.3,p.z);bits.push({m,v:V(rnd(3),2,rnd(3)),life:.6})}
+</script></body></html>
